@@ -2,33 +2,37 @@
 
 ## Product intent & audience
 
-- IronGrid: workout/plan-tracking PWA packaged as a Capacitor app on iOS (WKWebView), built with Next.js/Node stack.
-- Core flow: user creates workout plans ("planutkast") and picks exercises from a large library (~617 exercises from a database) via a "Velg øvelse" screen.
-- Norwegian-speaking end user; testing happens on a physical iPhone with real usage sessions (e.g., 20 rapid searches/adds as acceptance criteria).
-- Shared scheme and version bump workflow already in place (from earlier context).
+- IronGrid: workout/plan-tracking PWA also packaged as a Capacitor app on iOS (WKWebView); Next.js/Node stack.
+- Core flow: user creates workout plans ("planutkast") and picks exercises from a large library (~617 exercises) via a "Velg øvelse" screen.
+- Norwegian-speaking end user; user-facing messaging in Norwegian.
+- User cannot capture Xcode/crash logs — fixes must work without log-based confirmation.
+- Both app and PWA must work identically; same web code serves both, so fixes are shared.
 
 ## Brand personality & voice
 
-- Communication with user in Norwegian; technical evidence/analysis often presented in English is acceptable but user-facing messaging is Norwegian.
+- Norwegian communication; technical analysis in English acceptable but user-facing text in Norwegian.
 
 ## Visual design & UX direction
 
-- Global design instructions live in `.bolt/prompt` (production-quality, non-cookie-cutter; not restated here).
-- Exercise list UI: ExerciseTab rendered inside "Velg øvelse" screen; rows include database-sourced exercise data and public images (confirmed small in size).
-- Existing pattern to reuse where possible: workout tab list handling (windowing/sentinel-based load-more preferred over new libraries).
+- Global design instructions live in `.bolt/prompt` (not restated here).
+- Exercise list rows: replace per-row `<video preload="metadata">` thumbnails with small colored icons per muscle group; video only on exercise detail page.
+- Windowed exercise list (~30 rows + sentinel/scroll-spy load-more) as the standard list pattern; reuse in-house rather than add a virtualization package.
+- Error fallback UX: error boundary shows a "noe gikk galt, last på nytt" screen instead of a white screen.
 
 ## Decisions, constraints & rationale
 
-- **Root cause (confirmed by code evidence, pending Xcode log confirmation):** WKWebView content-process memory kill — `filtered.map(...)` (ExercisesTab ~line 352) renders all ~617 rows with no virtualization; each keystroke re-renders hundreds of rows, iOS jetsams the process (white screen → app relaunch at Dashboard).
-- Ruled out with evidence: no `window.location.reload`, no `router.refresh`, no Supabase auth-listener reload, no service-worker/live-update reload; AppDelegate is stock Capacitor with no `webViewWebContentProcessDidTerminate` handling.
-- No error boundary, `window.onerror`, or `unhandledrejection` logging existed — adding for field diagnosability.
-- TemplateEditor holds plan draft in local React state only (no persistence) — reason drafts are lost on WebView restart.
-- Agreed fix plan: (1) window the exercise list to ~30 rows + sentinel load-more, stabilize keys so ExercisesTab doesn't remount per keystroke, lazy-load small thumbnails; (2) persist draft (name, description, exercises) to localStorage on every change and restore on mount; (3) add error boundary + global error/rejection logging (console, optionally DB); (4) verify via Xcode logs (`0xdead10cc`/jetsam/WebContent termination) and physical-device test of 20 searches + 20 adds.
-- Stay within default stack (shadcn/ui, lucide-react, Tailwind); implement list windowing in-house rather than adding a virtualization package unless needed.
+- **Root cause (code-confirmed; log confirmation waived by user):** WKWebView content-process memory kill. ExercisesTab rendered all ~617 rows per keystroke, each row loading a video metadata player; iOS jetsams the process (white screen → relaunch at Dashboard). Ruled out: `window.location.reload`, `router.refresh`, auth-listener reload, service-worker reload; stock AppDelegate.
+- Agreed fix plan (approved, "do what's absolutely best", both PWA and app):
+  1. Window exercise list, stabilize keys to avoid remount per keystroke, remove list thumbnails.
+  2. Persist plan draft (name, description, exercises, supersets) to localStorage on every change; restore on mount of "Ny plan"; clear on save/cancel.
+  3. Global error boundary + `window.onerror`/`unhandledrejection` console logging for diagnosability.
+  4. Build verification; physical-device test: 20 searches + 20 adds, plus draft-survival after forced WebView restart.
+- TemplateEditor draft lives only in local React state — reason drafts were lost on WebView restart; localStorage persistence is the fix.
+- Stay within default stack (shadcn/ui, lucide-react, Tailwind).
 - Auth/secure storage requirements remain as configured; never store tokens/codes in memory or code.
 
 ## Open questions & assumptions
 
-- Assumed memory kill based on strong code evidence; awaiting Xcode crash/jetsam logs from the device for 100% confirmation — user must capture while reproducing.
-- Unverified: whether other heavy screens share the unvirtualized-list pattern (worth auditing after the fix).
-- Test plan (20 searches + 20 adds on physical iPhone) not yet executed; draft-survival behavior after a forced WebView restart needs verification post-fix.
+- Memory-kill diagnosis is based on code evidence alone (no device logs available); success is validated by the 20×20 device test.
+- Unverified: whether other heavy screens share the unvirtualized-list pattern — worth auditing after the fix.
+- Draft-restoration behavior after a real WebView restart still needs on-device verification post-fix.
