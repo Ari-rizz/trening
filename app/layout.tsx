@@ -2,6 +2,7 @@ import './globals.css';
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import { Toaster } from '@/components/ui/toaster';
+import { AppErrorBoundary, GlobalErrorHandlers } from '@/components/layout/AppErrorBoundary';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 
@@ -30,8 +31,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="mobile-web-app-capable" content="yes" />
       </head>
       <body className={`${inter.variable} font-sans antialiased bg-black text-white`}>
-        {children}
-        <Toaster />
+        <AppErrorBoundary>
+          <GlobalErrorHandlers>
+            {children}
+            <Toaster />
+          </GlobalErrorHandlers>
+        </AppErrorBoundary>
       </body>
     </html>
   );

@@ -6,6 +6,7 @@ import { ArrowLeft, Plus, Trash2, Save, Dumbbell, Repeat2, Link2, Link2Off, Chev
 import { supabase, WorkoutTemplate, Exercise } from '@/lib/supabase';
 import { getMuscleGroupColor } from '@/lib/exercises-data';
 import { ExercisesTab } from '@/components/exercises/ExercisesTab';
+import { savePlanDraft, loadPlanDraft, clearPlanDraft, PlanDraftExercise } from '@/lib/plan-draft';
 import {
   DndContext, closestCenter, PointerSensor, useSensor, useSensors,
   type DragEndEvent,
@@ -37,9 +38,21 @@ interface LocalTemplateExercise {
 }
 
 export function TemplateEditor({ template, userId, onSave, onCancel }: TemplateEditorProps) {
-  const [name, setName] = useState(template?.name ?? '');
-  const [description, setDescription] = useState(template?.description ?? '');
-  const [exercises, setExercises] = useState<LocalTemplateExercise[]>([]);
+  // For a brand-new plan, restore any previously saved draft (e.g. after a
+  // WebView restart). Drafts only apply to new plans, never to editing
+  // existing templates.
+  const [name, setName] = useState(() => {
+    if (template) return template.name;
+    return loadPlanDraft()?.name ?? '';
+  });
+  const [description, setDescription] = useState(() => {
+    if (template) return template.description ?? '';
+    return loadPlanDraft()?.description ?? '';
+  });
+  const [exercises, setExercises] = useState<LocalTemplateExercise[]>(() => {
+    if (template) return [];
+    return (loadPlanDraft()?.exercises ?? []) as LocalTemplateExercise[];
+  });
   const [showExercisePicker, setShowExercisePicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [addedMessage, setAddedMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
@@ -139,6 +152,29 @@ export function TemplateEditor({ template, userId, onSave, onCancel }: TemplateE
       );
     }
   }, [template]);
+
+  // Persist the draft on every change so a WebView restart (memory kill,
+  // app switcher purge) never loses work. Editing an existing template
+  // already lives in the database, so no draft is kept there.
+  const draftLoadedRef = useRef(false);
+  useEffect(() => {
+    draftLoadedRef.current = true;
+  }, []);
+  useEffect(() => {
+    if (template) return;
+    savePlanDraft(name, description, exercises);
+  }, [name, description, exercises, template]);
+
+  const handleDraftCancel = () => {
+    if (!template) clearPlanDraft();
+    onCancel();
+  };
+
+  const handleDraftSave = async () => {
+    if (!name.trim() || exercises.length === 0) return;
+    clearPlanDraft();
+    await handleSave();
+  };
 
   const addExercise = (exercise: Exercise) => {
     if (addedExerciseIds.has(exercise.id)) {
@@ -316,7 +352,7 @@ export function TemplateEditor({ template, userId, onSave, onCancel }: TemplateE
   return (
     <div className="flex flex-col h-full">
       <div className="flex items-center gap-3 px-4 pt-4 pb-3 border-b border-zinc-900">
-        <motion.button whileTap={{ scale: 0.9 }} onClick={onCancel} className="text-zinc-400">
+        <motion.button whileTap={{ scale: 0.9 }} onClick={handleDraftCancel} className="text-zinc-400">
           <ArrowLeft size={20} />
         </motion.button>
         <h2 className="text-lg font-bold text-white flex-1">
@@ -324,7 +360,7 @@ export function TemplateEditor({ template, userId, onSave, onCancel }: TemplateE
         </h2>
         <motion.button
           whileTap={{ scale: 0.9 }}
-          onClick={handleSave}
+          onClick={handleDraftSave}
           disabled={saving || !name.trim() || exercises.length === 0}
           className="flex items-center gap-1.5 bg-red-500 disabled:bg-zinc-700 text-white px-3 py-1.5 rounded-xl text-sm font-bold"
         >

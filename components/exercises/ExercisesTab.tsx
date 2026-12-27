@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, Filter, X, Loader as Loader2, Plus } from 'lucide-react';
 import { Exercise, MuscleGroup, Equipment, Difficulty } from '@/lib/supabase';
@@ -167,6 +167,26 @@ export function ExercisesTab({ onAddToWorkout, addedExerciseIds }: ExercisesTabP
     setSelectedDifficulty(null);
     setShowPopularOnly(false);
   };
+
+  // Windowed rendering: only draw a slice of the list. Rendering 600+ rows
+  // (each previously with a video element) spiked memory and iOS killed the
+  // WebView. Data is already in memory, so extending the window is instant.
+  const PAGE_SIZE = 30;
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [search, selectedMuscle, selectedEquipment, selectedDifficulty, showPopularOnly]);
+
+  const handleScroll = useCallback(() => {
+    const el = listRef.current;
+    if (!el) return;
+    // Load next page well before the bottom edge so scrolling feels seamless
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight * 0.7) {
+      setVisibleCount(prev => (prev < filtered.length ? prev + PAGE_SIZE : prev));
+    }
+  }, [filtered.length]);
 
   return (
     <>
@@ -338,7 +358,7 @@ export function ExercisesTab({ onAddToWorkout, addedExerciseIds }: ExercisesTabP
       )}
 
       {/* Exercise list */}
-      <div className="flex-1 overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom)+6rem)] space-y-4">
+      <div ref={listRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom)+6rem)] space-y-4">
         {loading && exercises.length === 0 && (
           <div className="space-y-2">
             {[1, 2, 3, 4, 5, 6].map(i => (
@@ -349,7 +369,7 @@ export function ExercisesTab({ onAddToWorkout, addedExerciseIds }: ExercisesTabP
 
         {search.trim() && !showPopularOnly ? (
           <div className="space-y-2">
-            {filtered.map(exercise => (
+            {filtered.slice(0, visibleCount).map(exercise => (
               <ExerciseCard
                 key={exercise.id}
                 exercise={exercise}
@@ -364,7 +384,7 @@ export function ExercisesTab({ onAddToWorkout, addedExerciseIds }: ExercisesTabP
           <div className="space-y-4">
             {(() => {
               const groups: Record<string, Exercise[]> = {};
-              filtered.forEach(e => {
+              filtered.slice(0, visibleCount).forEach(e => {
                 if (!groups[e.muscle_group]) groups[e.muscle_group] = [];
                 groups[e.muscle_group].push(e);
               });
@@ -404,6 +424,8 @@ export function ExercisesTab({ onAddToWorkout, addedExerciseIds }: ExercisesTabP
         ) : (
           groupedEntries.map(([group, exs]) => {
             const mg = MUSCLE_GROUPS.find(m => m.value === group);
+            const visibleExs = exs.slice(0, Math.max(0, visibleCount - groupedEntries.slice(0, groupedEntries.findIndex(([g]) => g === group)).reduce((acc, [, gs]) => acc + gs.length, 0)));
+            if (visibleExs.length === 0) return null;
             return (
               <div key={group}>
                 <div className="flex items-center gap-2 mb-2">
@@ -412,7 +434,7 @@ export function ExercisesTab({ onAddToWorkout, addedExerciseIds }: ExercisesTabP
                   <span className="text-xs text-zinc-600">{exs.length}</span>
                 </div>
                 <div className="space-y-2">
-                  {exs.map(exercise => (
+                  {visibleExs.map(exercise => (
                     <ExerciseCard
                       key={exercise.id}
                       exercise={exercise}

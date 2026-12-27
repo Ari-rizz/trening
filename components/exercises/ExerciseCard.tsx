@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Plus, Dumbbell, Check } from 'lucide-react';
 import { Exercise } from '@/lib/supabase';
@@ -14,40 +13,9 @@ interface ExerciseCardProps {
   isAdded?: boolean;
 }
 
-function ExerciseImage({ src, alt, className }: { src: string; alt: string; className: string }) {
-  const [error, setError] = useState(false);
-  if (!src || error) return null;
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      alt={alt}
-      className={className}
-      onError={() => setError(true)}
-      loading="lazy"
-    />
-  );
-}
-
-function ExerciseVideoThumbnail({ src, className }: { src: string; className: string }) {
-  const [error, setError] = useState(false);
-  if (error) return null;
-  return (
-    <video
-      src={`${src}#t=0.1`}
-      className={className}
-      preload="metadata"
-      muted
-      playsInline
-    />
-  );
-}
-
 export function ExerciseCard({ exercise, onAdd, onSelect, compact, isAdded }: ExerciseCardProps) {
   const color = getMuscleGroupColor(exercise.muscle_group);
   const label = getMuscleGroupLabel(exercise.muscle_group);
-  const imageUrl = exercise.image_url || exercise.images?.[0] || '';
-  const videoUrl = exercise.video_url || '';
 
   if (compact) {
     return (
@@ -56,18 +24,13 @@ export function ExerciseCard({ exercise, onAdd, onSelect, compact, isAdded }: Ex
         onClick={() => onSelect?.(exercise)}
         className="flex items-center gap-3 px-4 py-3 bg-zinc-900 rounded-xl border border-zinc-800 active:bg-zinc-800 cursor-pointer"
       >
-        {/* Thumbnail */}
+        {/* Lightweight colored icon instead of image/video thumbnails —
+            dozens of video elements in the list caused memory kills on iOS */}
         <div
-          className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 overflow-hidden"
+          className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
           style={{ backgroundColor: color + '22', border: `1px solid ${color}33` }}
         >
-          {videoUrl ? (
-            <ExerciseVideoThumbnail src={videoUrl} className="w-full h-full object-cover rounded-xl" />
-          ) : imageUrl ? (
-            <ExerciseImage src={imageUrl} alt={exercise.name} className="w-full h-full object-cover rounded-xl" />
-          ) : (
-            <Dumbbell size={18} style={{ color }} />
-          )}
+          <Dumbbell size={18} style={{ color }} />
         </div>
         <div className="flex-1 min-w-0">
           <p className="font-semibold text-white text-sm truncate">{exercise.name}</p>
